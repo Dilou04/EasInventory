@@ -287,3 +287,48 @@ dialog button:first-of-type:hover{
         width: 100%;
     }
 }
+
+/*Modal page inventaire*/
+
+#modal-inventory {
+  width: 85%;
+  max-width: 1000px;
+  max-height: 85vh;
+  border: none;
+  border-radius: 10px;
+  padding: 25px;
+}
+
+#modal-inventory::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.inventory-modal-content {
+  max-height: 55vh;
+  overflow-y: auto;
+  margin: 20px 0;
+}
+
+#modal-inventory table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#modal-inventory th,
+#modal-inventory td {
+  padding: 12px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+
+.input-quantite-inventaire {
+  width: 120px;
+  padding: 8px;
+}
+
+.inventory-modal-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}

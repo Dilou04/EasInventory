@@ -7,38 +7,39 @@ app.innerHTML = `
     <button id = "new-inventory">Nouvel inventaire</button>
     <input type = "text" id = "txt-search" placeholder = "Recherche de produit ...">
   </div>
-
-  <select id = "select-lieu-filter">
-    <option value = ""> Tous les lieux </option>
-  </select>
-
-  <table class = "inventory-table">
-    <thread>
-      <tr>
-        <th> Nom du produit </th>
-        <th> Lieu </th>
-        <th> Quantité </th>
-      </tr>
-    </thread>
-  <tbody id = "inventory-body></tbody>
-</table>
-
 <dialog id = "modal-inventory">
-  <h2> Inventaire </h2>
-  <button id = "btn-inventory-add"> Ajouter des produits </button>
-  <button id = "btn-inventory-cancel"> Annuler et quitter l'inventaire</button>
-  <button onclick = "document.getElementById('modal-inventory').close()> Fermer </button>
+  <h2>Nouvel Inventaire </h2>
+  <p>Indique les quantités réellement présentes en stocks.</p>
+
+  <div class = "inventory-modal-content">
+    <table>
+      <thead>
+        <tr>
+          <th>Produits</th>
+          <th>Lieu</th>
+          <th> Stock théorique</th>
+          <th>Quantité comptée</th>
+        </tr>
+      </thead>
+    <tbody id ="inventory-count-body"></tbody>
+    </table>
+  </div>
+
+  <div class="inventory-modal-buttons">
+    <button id="btn-inventory-validate">Valider inventaire </button>
+    <button id="btn-inventory-cancel">Annuler</button>
+  </div>
 </dialog>
 `
 
 const URL_API = "http://localhost:3000";
-let allProduct : any[] = [];
+let allProduct: any[] = [];
 
 // ---------------------------------
 // Ajout des lignes de l'inventaire 
 // ---------------------------------
 
-function creerCellule(texte: string){
+function creerCellule(texte: string) {
   const td = document.createElement("td");
   td.textContent = texte;
   return td;
@@ -48,14 +49,14 @@ function creerCellule(texte: string){
 // Fonction qui permet l'affichage dans le tableau des cellules créer juste avant
 // -------------------------------------------------------------------------------
 
-function displayInventory(product : any[]){
+function displayInventory(product: any[]) {
   const body = document.querySelector<HTMLElement>('#inventory-body');
-  if (!body){
+  if (!body) {
     return;
   }
   body.innerHTML = '';
 
-  if (product.length === 0){
+  if (product.length === 0) {
     const tr = document.createElement("tr");
     const td = creerCellule("tr");
     td.colSpan = 3;
@@ -64,7 +65,7 @@ function displayInventory(product : any[]){
     return;
   }
 
-  for (const p of product){
+  for (const p of product) {
     const tr = document.createElement("tr");
 
     tr.appendChild(creerCellule(p.nom));
@@ -79,10 +80,10 @@ function displayInventory(product : any[]){
 // Fonction qui applique la recherche et qui filtres selon le lieu selectionné
 // ----------------------------------------------------------------------------
 
-function appliquerFiltres(){
+function appliquerFiltres() {
   const recherche = document.querySelector<HTMLInputElement>('#txt-search');
   const filtresLieu = document.querySelector<HTMLSelectElement>('#select-lieu-filter');
-  if (!recherche || !filtresLieu){
+  if (!recherche || !filtresLieu) {
     return;
   }
 
@@ -92,7 +93,7 @@ function appliquerFiltres(){
   const resultat = allProduct.filter(p =>
     p.nom.toLowerCase().includes(texte) &&
     (lieu === "" || String(p.id_lieu) === lieu)
-  );  
+  );
   displayInventory(resultat);
 }
 
@@ -100,9 +101,9 @@ function appliquerFiltres(){
 // Fonction qui récupère les produits sur le serveur 
 // --------------------------------------------------
 
-async function fetchInventory(){
+async function fetchInventory() {
   const reponse = await fetch(`${URL_API}/produits`);
-  if (!reponse.ok){
+  if (!reponse.ok) {
     console.error("Impossible de charger les produits");
     return;
   }
@@ -114,19 +115,19 @@ async function fetchInventory(){
 // Fonction qui rempli la liste des lieux dans le filtre
 // ------------------------------------------------------
 
-async function chargerFiltreLieu(){
+async function chargerFiltreLieu() {
   const select = document.querySelector<HTMLSelectElement>('#select-lieu-filter');
-  if (!select){
+  if (!select) {
     return;
   }
 
   const reponse = await fetch(`${URL_API}/lieux`);
-  if (!reponse.ok){
+  if (!reponse.ok) {
     return;
   }
   const lieux = await reponse.json();
 
-  for (const l of lieux){
+  for (const l of lieux) {
     const option = document.createElement("option");
     option.value = l.id_lieu;
     option.textContent = l.nom;
@@ -138,7 +139,7 @@ async function chargerFiltreLieu(){
 // Fonction qui connecte la recherche et le filtre
 // ------------------------------------------------
 
-function initFiltre(){
+function initFiltre() {
   document.querySelector<HTMLInputElement>('#txt-search')?.addEventListener("input", appliquerFiltres);
   document.querySelector<HTMLSelectElement>('#select-lieu-filter')?.addEventListener("change", appliquerFiltres);
 
@@ -148,34 +149,71 @@ function initFiltre(){
 // Fonction qui gère le pop up du nouvel inventaire
 // -------------------------------------------------
 
-function initInventoryPopUp(){
+function initInventoryPopUp() {
   const btnNew = document.querySelector<HTMLButtonElement>('#new-inventory');
-  const btnAdd = document.querySelector<HTMLButtonElement>('#btn-inventory-add');
+  const btnValidate = document.querySelector<HTMLButtonElement>('#btn-inventory-validate');
   const btnCancel = document.querySelector<HTMLButtonElement>('#btn-inventory-cancel');
   const modal = document.querySelector<HTMLDialogElement>('#modal-inventory');
-  if (!btnNew || !btnAdd || !btnCancel || !modal){
-    console.error("initInventoryPopup : un élément du pop up ets introuvable");
+  const tbody = document.querySelector<HTMLTableSectionElement>('#inventory-count-body')
+  if (!btnNew || !btnValidate || !btnCancel || !modal || !tbody) {
+    console.error("Un élément du pop up est introuvable");
     return;
   }
 
-  // "Nouvel inventaire" ouvre le pop up
+  // Ouvre le nouvel inventaire
   btnNew.addEventListener("click", () => {
+    tbody.innerHTML ="";
+
+    for (const p of allProduct){
+      const tr = document.createElement("tr");
+      tr.appendChild(creerCellule(p.nom));
+      tr.appendChild(creerCellule(p.lieu ?? '-'));
+      tr.appendChild(creerCellule(p.quantite !== null ? String(p.quantite) : '-'));
+
+      const tdQuantite = document.createElement("td");
+      const input = document.createElement("input");
+
+      input.type = "number";
+      input.min = "0";
+      input.step = "1";
+      input.placeholder = "Quantité comptée";
+      input.classList.add("input-quantite-inventaire");
+
+      tdQuantite.appendChild(input);
+      tr.appendChild(tdQuantite);
+      tbody.appendChild(tr);
+    };
     modal.showModal();
   });
 
-  // Ajout de produit : ouvre un pop up 
-  btnAdd.addEventListener("click", () => {
-    modal.close();
-  });
+  btnValidate.addEventListener("click", () => {
+    const inputs = tbody.querySelectorAll<HTMLInputElement>(".input-quantite-inventaire");
+    const quantites: number[] = [];
+
+    for (const input of inputs){
+      if(input.value.trim() === "" || !Number.isInteger(Number(input.value)) || Number(input.value) < 0){
+        alert("Merci de renseigner une quantité entière positive pour chaque produits");
+        input.focus();
+        return;
+      }
+      quantites.push(Number(input.value));
+    }
+    allProduct.forEach((p, index) => {
+      p.quantite = quantites[index];
+    });
+    appliquerFiltres();
+    modal.close()
+    alert("Inventaire validé !")
+  })
+
+
 
   // "Annuler" on demande confirmation et on quitte ensuite
   btnCancel.addEventListener("click", () => {
-    if (!confirm("Annuler l'inventaire et quitter ?")){
+    if (!confirm("Annuler l'inventaire en cours ?")) {
       return;
     }
     modal.close();
-    //TODO : quand l'inventaire en cours sera mémorisé , il faudra le vider la 
-    window.location.href = "/index.html";
   });
 }
 
