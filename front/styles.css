@@ -14,6 +14,7 @@ body{
 /* BARRE SUPÉRIEUR */
 
 .top-bar{
+    width: 100%;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -29,6 +30,87 @@ body{
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
+}
+
+/* SIDEBAR */
+
+* {box-sizing: border-box; margin: 0; padding: 0;}
+
+.sidebar{
+    width: 240px;
+    background: #1f2937;
+    color: #fff;
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    transition: width 0.25s ease;
+    overflow: hidden;
+}
+
+.sidebar.collapsed{
+    width: 64px;
+}
+
+.sidebar-header{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+}
+
+.sidebar-header button{
+    background: none;
+    border: none;
+    color: inherit;
+    font-size: 1.3rem;
+    cursor: pointer;
+}
+.nav-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    color: #d1d5db;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.nav-link:hover, .nav-link.active{
+    background: #374151;
+    color: #fff;
+
+}
+
+/*On cache le texte quand la sidebar est caché*/
+.sidebar.collapsed .nav-link span,
+.sidebar.collapsed .logo{
+    display: none;
+}
+
+.content{
+    margin-left: 240px;
+    padding: 24px;
+    flex: 1;
+    transition: margin-left 0.25s ease;
+}
+
+/* Sidebar repliée : tout centrer */
+.sidebar.collapsed .sidebar-header{
+    justify-content: center;
+    padding: 16px 0;
+}
+
+.sidebar.collapsed .nav-link{
+    justify-content: center;
+    padding: 12px 0;
+}
+
+
+/*Le texte suit la sidebar quand on la replie*/
+
+.sidebar.sidebar.collapsed + .content{
+    margin-left: 64px;
 }
 
 /* BOUTON */
