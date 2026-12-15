@@ -332,3 +332,35 @@ dialog button:first-of-type:hover{
   gap: 10px;
   margin-top: 20px;
 }
+
+.inventory-scroll {
+  max-height: 55vh;
+  overflow-y: auto;
+  margin-bottom: 16px;
+}
+
+.inventory-scroll input {
+  width: 80px;
+}
+
+.inventory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+#msg-inventory {
+  min-height: 18px;
+  color: #b3261e;
+}
+
+.ecart-positif {
+  color: #1d6b34;
+  font-weight: 600;
+}
+
+.ecart-negatif {
+  color: #b3261e;
+  font-weight: 600;
+}

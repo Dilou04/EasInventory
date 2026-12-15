@@ -28,7 +28,7 @@ const allowType: Record<string, string> = {
 // Autorisation pour les routes (GET, POST, PUT, ...)
 fastify.register(cors, {
     origin: "http://localhost:5173",
-    methods: ["POST", "GET"]
+    methods: ["POST", "GET", "PUT"]
 });
 
 // Active la lecture des requêtes multipart, avec une limite de 2 Mo par image
@@ -91,6 +91,8 @@ fastify.post("/produits", async (request, reply) => {
             return reply.code(413).send({ error: "Erreur lors de l'envoie de l'image" });
         }
     }
+
+
 
 
     // Fonction qui supprime l'image si elle la validation échoue
@@ -165,6 +167,8 @@ fastify.get("/lieux", (requets, reply) => {
 
 })
 
+
+
 fastify.post("/lieux", (request, reply) => {
     const { nom } = request.body as { nom : String };
 
@@ -211,5 +215,22 @@ fastify.get("/inventory", (request, reply) =>{
     const inventory = query.all();
     reply.send(inventory);
 })
+
+fastify.put("/stocks", (request, reply) => {
+        const {id_produit, id_lieu, quantite} = request.body as any;
+
+        const nouvelleQuantite = Number(quantite);
+        if(quantite === undefined || quantite === null || quantite === "" || !Number.isInteger(nouvelleQuantite) || nouvelleQuantite <0){
+            return reply.code (400).send({error : "La quantité doit être un entier positif ou nul"});
+        }
+        const result = db.prepare("UPDATE stocker SET quantite = ? WHERE id_produit = ? AND id_lieu = ?")
+            .run(nouvelleQuantite, Number(id_produit), Number(id_lieu));
+        
+        if (result.changes === 0){
+            return reply.code(404).send({error : "Le produit est introuvable dans ce lieu de stockage"})
+        }
+        
+        return reply.send({id_prooduit: Number(id_produit), id_lieu: Number(id_lieu), quantite: nouvelleQuantite});
+    })
 
 fastify.listen({ port: 3000 });
