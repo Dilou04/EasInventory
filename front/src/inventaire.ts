@@ -283,6 +283,23 @@ async function mettreAJourStock(id_produit: number, id_lieu: number, quantite: n
   }
 }
 
+//Enregistre l'inventraire dans la bdd
+
+async function enregistrerInventaire(pertes: number){
+  const reponse = await fetch (`${URL_API}/inventory`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      nom: `Inventaire du ${new Date().toLocaleDateString("fr-FR")}`,
+      pertes
+    })
+  })
+  if (!reponse.ok){
+    throw new Error(`Erreur ${reponse.status}`);
+    
+  }
+}
+
 // Bouton "Valider l'inventaire" : met à jour les stocks puis recharge le tableau de la page
 async function validerInventaire(modal: HTMLDialogElement){
   const message = document.querySelector<HTMLElement>('#msg-inventory');
@@ -322,6 +339,19 @@ async function validerInventaire(modal: HTMLDialogElement){
       echecs.set(l.cle, err instanceof Error ? err.message : "Erreur inconnue");
     }
   }));
+
+  //  Calculs des pertes
+  if (echecs.size === 0){
+    const pertes = modifies
+      .filter(l => l.theorique !== null && l.compte < l.theorique)
+      .reduce((somme, l) => somme + (l.theorique! - l.compte), 0);
+    try{
+      await enregistrerInventaire(pertes);
+    }
+    catch{
+      console.error("Impossible d'enregistrer l'inventaire");
+    }
+  }
 
   // Les produits traités sortent de la saisie, ceux en échec restent pour un nouvel essai
   for (const l of lignes){

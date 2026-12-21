@@ -91,10 +91,6 @@ fastify.post("/produits", async (request, reply) => {
             return reply.code(413).send({ error: "Erreur lors de l'envoie de l'image" });
         }
     }
-
-
-
-
     // Fonction qui supprime l'image si elle la validation échoue
     const nettoyerImage = () => {
         if (savedFileName) {
@@ -154,6 +150,17 @@ fastify.post("/produits", async (request, reply) => {
     }
 })
 
+fastify.post('/inventory', async (request, reply) => {
+    const { nom, pertes } = request.body as { nom?: string; pertes: number };
+    db.prepare('INSERT INTO inventaire (nom, date, pertes) VALUES (?, ?, ?)')
+        .run(nom ?? 'Inventaire', new Date().toISOString(), pertes);
+    return reply.code(201).send({ ok: true });
+})
+
+fastify.get('/inventory/dernier', () => {
+    const dernier = db.prepare('SELECT date, pertes FROM inventaire WHERE pertes IS NOT NULL ORDER BY rowid DESC LIMIT 1').get() as { date: string; pertes: number } | undefined;
+    return dernier ?? { date: null, pertes: null };
+})
 
 fastify.get("/produits", (request, reply) => {
     const query = db.prepare("SELECT p.id_produit, p.nom, p.image, s.quantite, s.id_lieu, l.nom AS lieu FROM produits p LEFT JOIN stocker s ON s.id_produit = p.id_produit LEFT JOIN 'lieu de stockage' l ON l.id_lieu = s.id_lieu");
@@ -170,67 +177,67 @@ fastify.get("/lieux", (requets, reply) => {
 
 
 fastify.post("/lieux", (request, reply) => {
-    const { nom } = request.body as { nom : String };
+    const { nom } = request.body as { nom: String };
 
-    const name = nom ? nom.trim(): "";
-    if (!name){
-        return reply.code(400).send({error : "Le nom du lieu ne peux pas être vide"})
+    const name = nom ? nom.trim() : "";
+    if (!name) {
+        return reply.code(400).send({ error: "Le nom du lieu ne peux pas être vide" })
     }
     // On vérifie si le lieux existe déjà
     const existant = db.prepare('SELECT id_lieu FROM "lieu de stockage" WHERE nom = ? COLLATE NOCASE').get(name);
-    if (existant){
-        return reply.code(409).send({error : "Ce lieu existe déjà"});
+    if (existant) {
+        return reply.code(409).send({ error: "Ce lieu existe déjà" });
     }
 
-    try{
+    try {
         const result = db.prepare('INSERT INTO "lieu de stockage" (nom) VALUES (?)').run(name);
-        return reply.code(201).send({id_lieu : result.lastInsertRowid, nom: name});
+        return reply.code(201).send({ id_lieu: result.lastInsertRowid, nom: name });
     }
-    catch(e){
+    catch (e) {
         console.error(e);
-        return reply.code(400).send({error : "Erreur lors de l'enregistrement du lieu"});
+        return reply.code(400).send({ error: "Erreur lors de l'enregistrement du lieu" });
     }
 })
 
-fastify.post("/stocks", (request, reply ) => {
-    const {id_produit, id_lieu, quantite} = request.body as any;
+fastify.post("/stocks", (request, reply) => {
+    const { id_produit, id_lieu, quantite } = request.body as any;
 
     const quantite_ajouter = Number(quantite);
-    if(!Number.isInteger(quantite_ajouter) || quantite_ajouter <= 0){
-        return reply.code(400).send({error : "La quantité doit être un entier supérieur à 0"});
+    if (!Number.isInteger(quantite_ajouter) || quantite_ajouter <= 0) {
+        return reply.code(400).send({ error: "La quantité doit être un entier supérieur à 0" });
     }
 
     // Le quantite = quantite + ? permet que la base de donnée fasse l'addition sans qu'on fasse tout le calcul en recupérant la valeur déjà en stock
     const result = db.prepare("UPDATE stocker SET quantite = quantite + ? where id_produit = ? and id_lieu = ?").run(quantite_ajouter, Number(id_produit), Number(id_lieu));
 
-    if(result.changes === 0){
-        return reply.code(404).send({error : "Le produit est introuvable dans ce lieu de stockage"});
+    if (result.changes === 0) {
+        return reply.code(404).send({ error: "Le produit est introuvable dans ce lieu de stockage" });
     }
-    const ligne = db.prepare("SELECT quantite FROM stocker WHERE id_produit = ? AND id_lieu = ?").get(Number(id_produit), Number(id_lieu)) as {quantite : number};
-    return reply.send({ quantite : ligne.quantite});
+    const ligne = db.prepare("SELECT quantite FROM stocker WHERE id_produit = ? AND id_lieu = ?").get(Number(id_produit), Number(id_lieu)) as { quantite: number };
+    return reply.send({ quantite: ligne.quantite });
 })
 
-fastify.get("/inventory", (request, reply) =>{
+fastify.get("/inventory", (request, reply) => {
     const query = db.prepare("SELECT nom, date FROM inventaire ");
     const inventory = query.all();
     reply.send(inventory);
 })
 
 fastify.put("/stocks", (request, reply) => {
-        const {id_produit, id_lieu, quantite} = request.body as any;
+    const { id_produit, id_lieu, quantite } = request.body as any;
 
-        const nouvelleQuantite = Number(quantite);
-        if(quantite === undefined || quantite === null || quantite === "" || !Number.isInteger(nouvelleQuantite) || nouvelleQuantite <0){
-            return reply.code (400).send({error : "La quantité doit être un entier positif ou nul"});
-        }
-        const result = db.prepare("UPDATE stocker SET quantite = ? WHERE id_produit = ? AND id_lieu = ?")
-            .run(nouvelleQuantite, Number(id_produit), Number(id_lieu));
-        
-        if (result.changes === 0){
-            return reply.code(404).send({error : "Le produit est introuvable dans ce lieu de stockage"})
-        }
-        
-        return reply.send({id_prooduit: Number(id_produit), id_lieu: Number(id_lieu), quantite: nouvelleQuantite});
-    })
+    const nouvelleQuantite = Number(quantite);
+    if (quantite === undefined || quantite === null || quantite === "" || !Number.isInteger(nouvelleQuantite) || nouvelleQuantite < 0) {
+        return reply.code(400).send({ error: "La quantité doit être un entier positif ou nul" });
+    }
+    const result = db.prepare("UPDATE stocker SET quantite = ? WHERE id_produit = ? AND id_lieu = ?")
+        .run(nouvelleQuantite, Number(id_produit), Number(id_lieu));
+
+    if (result.changes === 0) {
+        return reply.code(404).send({ error: "Le produit est introuvable dans ce lieu de stockage" })
+    }
+
+    return reply.send({ id_prooduit: Number(id_produit), id_lieu: Number(id_lieu), quantite: nouvelleQuantite });
+})
 
 fastify.listen({ port: 3000 });
