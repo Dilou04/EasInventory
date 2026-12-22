@@ -7,12 +7,23 @@ import path from "node:path";
 import fs from "node:fs"
 import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
-import { stringify } from "node:querystring";
+import { stringify, StringifyOptions } from "node:querystring";
 import { REPL_MODE_SLOPPY } from "node:repl";
 import { request } from "node:http";
 
 const fastify = Fastify();
 const db = new Database('./database/database.sqlite3');
+
+try {
+    db.exec("ALTER TABLE inventaire ADD COLUMN pertes INTEGER")
+} catch { }
+
+try {
+    db.exec("ALTER TABLE contenir ADD COLOMN perte INTEGER NOT NULL DEFAULT 0");
+} catch { }
+
+//Dernier prix d'acaht connu sinon on le met a 0
+const PRIX_ACHAT = `COALESCE((SELECT cp.prix_acaht FROM comporter cp JOIN commande c on c.id_commande = c.id_commande WHERE cp.id_produit = c.id_produit ORDER BY c.date DESC LIMIT 1), 0)`;
 
 // Dossier ou les images sont stockées sur le serveur 
 const uploadDir = path.resolve("./uploads");
@@ -40,6 +51,55 @@ fastify.register(fastifyStatic, {
     prefix: "/uploads/",
 })
 
+fastify.post('/inventory', (request, reply) => {
+    const { nom, lignes } = request.body as {
+        nom?: string;
+        lignes?: { id_produit: number; pertes: number }[];
+    }
+    if (!Array.isArray(lignes) || lignes.length === 0) {
+        return reply.code(400).send({ error: "Aucune ligne d'inventaire" });
+    }
+    for (const l of lignes) {
+        if (!Number.isInteger(Number(l.id_produit)) || !Number.isInteger(Number(l.pertes)) || Number(l.pertes) < 0) {
+            return reply.code(400).send({ error: "Ligne d'inventaire invalide" })
+        }
+    }
+
+    const total = lignes.reduce((somme, l) => somme + Number(l.pertes), 0);
+    const enregistrer = db.transaction(() => {
+        const res = db.prepare("INSERT INTO inventaire (nom, date, pertes) VALUES (?, ?, ?)")
+            .run(nom ?? "Inventaire", new Date().toISOString(), total);
+        const ajout = db.prepare("INSERT INTO contenir (id_produit, id_inventaire, pertes) VALUES (?, ?, ?)");
+        for (const l of lignes) {
+            ajout.run(Number(l.id_produit), res.lastInsertRowid, Number(l.pertes));
+        }
+    })
+
+    try {
+        enregistrer();
+        return reply.code(201).send({ ok: true });
+    }
+    catch (e) {
+        console.error(e);
+        return reply.code(400).send({ error: "Erreur lors de l'enregistrement de l'inventaire" });
+    }
+})
+
+fastify.get("/inventory/dernier", (request, reply) => {
+    const inv = db.prepare("SELECT id_inventaire, date, pertes FROM inventaire WHERE pertes IS NOT NULL ORDER BY id_inventaire DESC LIMIT 1").get() as {id_inventaire: number; date: string; pertes: number} | undefined;
+
+    if (!inv){
+        return {date: null, pertes: null, euros: null, produits: [] }
+    }
+
+    const produits = db.prepare(`SELECT c.id_produit, p.nom, c.pertes, c.pertes*${PRIX_ACHAT} AS euros FROM contenir c JOIN produits p ON p.id_produit = c.id_produit WHERE c.id_inventaire = ? ORDER BY p.nom`).all(inv.id_inventaire) as {id_produit: number; nom: string; pertes: number; euros: number}[];
+    const euros = produits.reduce((somme, p) => somme + p.euros, 0);
+    return { date: inv.date, pertes: inv.pertes, euros, produits };
+})
+
+fastify.get("/stats/pertes-mensuelles", () => {
+    return db.prepare(`SELECT stfftime('%y-%m', i.date) AS mois, SUM(c.pertes * ${PRIX_ACHAT}) AS euros FROM contenir c JOIN invnetaire i on i.id_inventaire= c.id_inventaire GROUP BY mois ORDER BY mois`).all();
+})
 
 fastify.post("/produits", async (request, reply) => {
     let name = "";
@@ -150,17 +210,6 @@ fastify.post("/produits", async (request, reply) => {
     }
 })
 
-fastify.post('/inventory', async (request, reply) => {
-    const { nom, pertes } = request.body as { nom?: string; pertes: number };
-    db.prepare('INSERT INTO inventaire (nom, date, pertes) VALUES (?, ?, ?)')
-        .run(nom ?? 'Inventaire', new Date().toISOString(), pertes);
-    return reply.code(201).send({ ok: true });
-})
-
-fastify.get('/inventory/dernier', () => {
-    const dernier = db.prepare('SELECT date, pertes FROM inventaire WHERE pertes IS NOT NULL ORDER BY rowid DESC LIMIT 1').get() as { date: string; pertes: number } | undefined;
-    return dernier ?? { date: null, pertes: null };
-})
 
 fastify.get("/produits", (request, reply) => {
     const query = db.prepare("SELECT p.id_produit, p.nom, p.image, s.quantite, s.id_lieu, l.nom AS lieu FROM produits p LEFT JOIN stocker s ON s.id_produit = p.id_produit LEFT JOIN 'lieu de stockage' l ON l.id_lieu = s.id_lieu");

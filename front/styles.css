@@ -493,3 +493,37 @@ dialog button:first-of-type:hover{
 .carte small{
     color: #a8a29e;
 }
+
+.carte select {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid #3d342f;
+  border-radius: 7px;
+  background: #1c1714;
+  color: #f8fafc;
+  font-size: 14px;
+}
+
+.graphique {
+  margin-top: 32px;
+  max-width: 900px;
+}
+
+.graphique h2 {
+  margin-bottom: 14px;
+  font-size: 1.2rem;
+}
+
+.graphique-zone {
+  position: relative;
+  height: 320px;
+  padding: 16px;
+  background: #2a221e;
+  border: 1px solid #3d342f;
+  border-radius: 12px;
+}
+
+#graph-vide {
+  margin-top: 10px;
+  color: #a8a29e;
+}

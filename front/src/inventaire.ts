@@ -285,18 +285,16 @@ async function mettreAJourStock(id_produit: number, id_lieu: number, quantite: n
 
 //Enregistre l'inventraire dans la bdd
 
-async function enregistrerInventaire(pertes: number){
+async function enregistrerInventaire(lignes: {id_produit: number; perte: number}[]){
   const reponse = await fetch (`${URL_API}/inventory`, {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({
-      nom: `Inventaire du ${new Date().toLocaleDateString("fr-FR")}`,
-      pertes
+      nom: `Inventaire du ${new Date().toLocaleDateString("fr-FR")}`, lignes
     })
   })
   if (!reponse.ok){
     throw new Error(`Erreur ${reponse.status}`);
-    
   }
 }
 
@@ -340,16 +338,18 @@ async function validerInventaire(modal: HTMLDialogElement){
     }
   }));
 
-  //  Calculs des pertes
-  if (echecs.size === 0){
-    const pertes = modifies
-      .filter(l => l.theorique !== null && l.compte < l.theorique)
-      .reduce((somme, l) => somme + (l.theorique! - l.compte), 0);
+  if(echecs.size === 0){
+    const pertesParProduit = new Map<number, number>();
+    for(const l of lignes){
+      const pertes = l.theorique !== null && l.compte < l.theorique ? l.theorique- l.compte : 0;
+      pertesParProduit.set(l.id_produit, (pertesParProduit.get(l.id_produit) ?? 0) + pertes);
+    }
+    const lignesPertes = [...pertesParProduit].map(([id_produit, perte]) => ({id_produit, perte}));
     try{
-      await enregistrerInventaire(pertes);
+      await enregistrerInventaire(lignesPertes);
     }
     catch{
-      console.error("Impossible d'enregistrer l'inventaire");
+      console.error("Impossible d'enregistrer l'inventaire")
     }
   }
 
