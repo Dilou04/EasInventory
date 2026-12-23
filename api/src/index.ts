@@ -19,11 +19,11 @@ try {
 } catch { }
 
 try {
-    db.exec("ALTER TABLE contenir ADD COLOMN perte INTEGER NOT NULL DEFAULT 0");
+    db.exec("ALTER TABLE contenir ADD COLUMN pertes INTEGER NOT NULL DEFAULT 0");
 } catch { }
 
 //Dernier prix d'acaht connu sinon on le met a 0
-const PRIX_ACHAT = `COALESCE((SELECT cp.prix_acaht FROM comporter cp JOIN commande c on c.id_commande = c.id_commande WHERE cp.id_produit = c.id_produit ORDER BY c.date DESC LIMIT 1), 0)`;
+const PRIX_ACHAT = `COALESCE((SELECT cp.prix_achat FROM comporter cp JOIN commande o on o.id_commande = cp.id_commande WHERE cp.id_produit = c.id_produit ORDER BY o.date DESC LIMIT 1), 0)`;
 
 // Dossier ou les images sont stockées sur le serveur 
 const uploadDir = path.resolve("./uploads");

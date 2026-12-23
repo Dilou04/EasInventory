@@ -128,7 +128,7 @@ async function chargerGraphique(){
     const vide = document.getElementById("graph-vide")!;
     try{
         const reponse = await fetch(`${URL_API}/stats/pertes-mensuelles`);
-        if(reponse.ok){
+        if(!reponse.ok){
             throw new Error(`Erreur ${reponse.status}`);
         }
         const donnees: {mois: string; euros: number}[] = await reponse.json();
@@ -164,7 +164,7 @@ async function chargerGraphique(){
     }
 }
 
-document.getElementById("selsct-produit-pertes")!.addEventListener("change", afficherPertes);
+document.getElementById("select-produit-pertes")!.addEventListener("change", afficherPertes);
 
 toggleBtn.addEventListener("click", () => {
     sidebar.classList.toggle("collapsed");
