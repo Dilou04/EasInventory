@@ -294,7 +294,8 @@ async function enregistrerInventaire(lignes: {id_produit: number; perte: number}
     })
   })
   if (!reponse.ok){
-    throw new Error(`Erreur ${reponse.status}`);
+    const erreur = await reponse.json().catch(() => null);
+    throw new Error(erreur?.error ?? `Erreur ${reponse.status}`);
   }
 }
 
@@ -348,8 +349,9 @@ async function validerInventaire(modal: HTMLDialogElement){
     try{
       await enregistrerInventaire(lignesPertes);
     }
-    catch{
-      console.error("Impossible d'enregistrer l'inventaire")
+    catch(err){
+      console.error("Impossible d'enregistrer l'inventaire", err);
+      alert(`Stock mis à jour, mais inventaire non enregistrer : ${err instanceof Error ? err.message : "erreur inconnue"}`);
     }
   }
 

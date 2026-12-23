@@ -10,17 +10,18 @@ import { pipeline } from "node:stream/promises";
 import { stringify, StringifyOptions } from "node:querystring";
 import { REPL_MODE_SLOPPY } from "node:repl";
 import { request } from "node:http";
+import { table } from "node:console";
 
 const fastify = Fastify();
 const db = new Database('./database/database.sqlite3');
 
-try {
-    db.exec("ALTER TABLE inventaire ADD COLUMN pertes INTEGER")
-} catch { }
-
-try {
-    db.exec("ALTER TABLE contenir ADD COLUMN pertes INTEGER NOT NULL DEFAULT 0");
-} catch { }
+const colonneExiste = (table: string, colonne: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as {name: string}[]).some(c => c.name === colonne);
+if (!colonneExiste("inventaire", "pertes")){
+    db.exec("ALTER TABLE inventaire ADD COLUMN pertes INTEGER");
+}
+if (!colonneExiste("contenir", "pertes")){
+    db.exec("ALTER TABLE contenir ADD COLUMN pertes INTEGER NOT NULL DEFAULT 0")
+}
 
 //Dernier prix d'acaht connu sinon on le met a 0
 const PRIX_ACHAT = `COALESCE((SELECT cp.prix_achat FROM comporter cp JOIN commande o on o.id_commande = cp.id_commande WHERE cp.id_produit = c.id_produit ORDER BY o.date DESC LIMIT 1), 0)`;
@@ -54,24 +55,24 @@ fastify.register(fastifyStatic, {
 fastify.post('/inventory', (request, reply) => {
     const { nom, lignes } = request.body as {
         nom?: string;
-        lignes?: { id_produit: number; pertes: number }[];
+        lignes?: { id_produit: number; perte: number }[];
     }
     if (!Array.isArray(lignes) || lignes.length === 0) {
         return reply.code(400).send({ error: "Aucune ligne d'inventaire" });
     }
     for (const l of lignes) {
-        if (!Number.isInteger(Number(l.id_produit)) || !Number.isInteger(Number(l.pertes)) || Number(l.pertes) < 0) {
+        if (!Number.isInteger(Number(l.id_produit)) || !Number.isInteger(Number(l.perte)) || Number(l.perte) < 0) {
             return reply.code(400).send({ error: "Ligne d'inventaire invalide" })
         }
     }
 
-    const total = lignes.reduce((somme, l) => somme + Number(l.pertes), 0);
+    const total = lignes.reduce((somme, l) => somme + Number(l.perte), 0);
     const enregistrer = db.transaction(() => {
         const res = db.prepare("INSERT INTO inventaire (nom, date, pertes) VALUES (?, ?, ?)")
             .run(nom ?? "Inventaire", new Date().toISOString(), total);
         const ajout = db.prepare("INSERT INTO contenir (id_produit, id_inventaire, pertes) VALUES (?, ?, ?)");
         for (const l of lignes) {
-            ajout.run(Number(l.id_produit), res.lastInsertRowid, Number(l.pertes));
+            ajout.run(Number(l.id_produit), res.lastInsertRowid, Number(l.perte));
         }
     })
 
@@ -98,7 +99,7 @@ fastify.get("/inventory/dernier", (request, reply) => {
 })
 
 fastify.get("/stats/pertes-mensuelles", () => {
-    return db.prepare(`SELECT stfftime('%y-%m', i.date) AS mois, SUM(c.pertes * ${PRIX_ACHAT}) AS euros FROM contenir c JOIN invnetaire i on i.id_inventaire= c.id_inventaire GROUP BY mois ORDER BY mois`).all();
+    return db.prepare(`SELECT strftime('%y-%m', i.date) AS mois, SUM(c.pertes * ${PRIX_ACHAT}) AS euros FROM contenir c JOIN inventaire i on i.id_inventaire= c.id_inventaire GROUP BY mois ORDER BY mois`).all();
 })
 
 fastify.post("/produits", async (request, reply) => {

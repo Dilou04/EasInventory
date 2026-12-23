@@ -108,11 +108,16 @@ async function chargerPertes(){
         else {
             elDate.textContent = `Inventaire du ${new Date(dernierInventaire.date!).toLocaleDateString("fr-FR")}`;
             elEuros.textContent = formatEuros(dernierInventaire.euros ?? 0);
+            select.options.length = 1; //Garde seulement tout les produits
             for (const p of dernierInventaire.produits){
                 const option = document.createElement("option");
                 option.value = String(p.id_produit);
                 option.textContent = p.nom;
                 select.appendChild(option);
+            }
+            select.disabled = dernierInventaire.produits.length === 0;
+            if (dernierInventaire.produits.length === 0){
+                elDate.textContent += " (détail par produit indisponible)";
             }
         }
     }
