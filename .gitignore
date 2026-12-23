@@ -28,3 +28,6 @@ dist-ssr
 *.sqlite3-journal
 *.sqlite3-wal
 *.sqlite3-shm
+
+Cahier des charges/
+Modélisation/
