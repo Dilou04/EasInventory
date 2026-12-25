@@ -4,6 +4,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div>
     <button onclick = "document.getElementById('modal-add-product').showModal()">Ajouter un produit </button>
     <button id = "btn-open-stock">Modifier le stock </button>
+    <button id = "btn-open-prix">Modifier le prix </button>
     <button id = "btn-open-lieu"> Ajouter un lieu </button>
   </div>
 
@@ -14,6 +15,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <h2> Ajouter un produit</h2>
     <input type = "text" id = "txt-product" placeholder ="Produit">
     <input type = "number" id = "txt-quantite" placeholder = "Quantité" min = "0" step = "1">
+    <input type = "number" id="txt-prix" placeholder = "Prix d'achat" min = "0" step ="0.01">
     <select id = "select-lieu">
       <option value = ""> Choisir un lieu </option>
     </select>
@@ -39,6 +41,14 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <input type = "text" id = "txt-lieu" placeholder = "Lieu">
     <button id = "btn-add-lieu"> Ajouter </button>
     <button onclick = "document.getElementById('modal-lieu').close()">Fermer </button>
+    </dialog>
+
+    <dialog id ="modal-prix">
+      <h2> Prix d'achat</h2>
+      <select id= "select-prix"></select>
+      <input type="number" id="txt-nouveau-prix" placeholder="Prix d'achat" min="0" step="0.01">
+      <button id = "btn-valider-prix">Valider</button>
+      <button onclick="document.getElementById('modal-prix').close()">Fermer</button>
     </dialog>
 
   <ul class = "listProduct" id = "productlist"></ul>
@@ -260,6 +270,7 @@ async function addProduct() {
   const formData = new FormData();
   formData.append('name', txtProduct.value); // On envoie le nom
   formData.append('quantite', txtQuantite.value); // On envoie la quantité
+  formData.append('prix_achat', document.querySelector<HTMLInputElement>("#txt-prix")!.value);
   formData.append('id_lieu', selectLieu.value); // On venvoie le lieu
   if (file) {
     formData.append("image", file); // On envoie l'image si file n'est pas vide
@@ -271,11 +282,8 @@ async function addProduct() {
   });
 
   if (reponse.ok) {
-    const produit = await reponse.json();
-    // On va chercher sur l'interface ce que l'utilisateur à selectionné
-    produit.lieu = selectLieu.selectedOptions[0].textContent;
-    displayProduct(produit);
-
+    await fetchProduct();
+    
     txtProduct.value = "";
     txtQuantite.value = "";
     selectLieu.value = "";
@@ -342,7 +350,7 @@ function afficherStockActuel() {
 // Fonction qui permet l'affichage des produits.
 // ----------------------------------------------
 
-function displayProduct(produit: { nom: string, image: string | null, quantite: number | null, lieu: string | null }) {
+function displayProduct(produit: { nom: string, image: string | null, quantite: number | null, lieu: string | null, prix_achat?: number |null }) {
   const ul = document.querySelector<HTMLElement>("#productlist");
   if (!ul) {
     return;
@@ -370,6 +378,12 @@ function displayProduct(produit: { nom: string, image: string | null, quantite: 
     const lieu = document.createElement("div");
     lieu.textContent = `Lieu : ${produit.lieu}`;
     li.appendChild(lieu);
+
+    const prix = document.createElement("div");
+    prix.textContent = produit.prix_achat != null
+      ? `Prix d'achat : ${produit.prix_achat.toFixed(2)} €`
+      : "Prix d'achat : non renseigné";
+    li.appendChild(prix)
 
     ul.appendChild(li);
   }
@@ -443,6 +457,55 @@ function initSearch() {
   })
 }
 
+function initPrixButton(){
+  const btnOpen = document.querySelector<HTMLButtonElement>("#btn-open-prix")!;
+  const btnValider = document.querySelector<HTMLButtonElement>("#btn-valider-prix")!;
+  const select = document.querySelector<HTMLSelectElement>("#select-prix")!;
+  const input = document.querySelector<HTMLInputElement>("#txt-nouveau-prix")!;
+  const modal = document.querySelector<HTMLDialogElement>("#modal-prix")!;
+
+  const afficherPrix = () => {
+    const p = allProducts.find(x => String(x.id_produit) === select.value);
+    input.value =p?.prix_achat != null ? String(p.prix_achat) : "";
+  }
+
+  btnOpen.addEventListener("click", async () => {
+    await fetchProduct();
+    select.innerHTML = '<option value="">Choisir un produit</option>';
+    // Un seul choix par produit, même s'il est rangé dans plusieurs lieux
+    const uniques = new Map(allProducts.map(p => [p.id_produit, p.nom]));
+    for (const [id, nom] of uniques) {
+      select.add(new Option(nom, String(id)));
+    }
+    input.value = "";
+    modal.showModal();
+  })
+
+   select.addEventListener("change", afficherPrix);
+
+  btnValider.addEventListener("click", async () => {
+    if (!select.value || input.value === "") {
+      alert("Choisissez un produit et saisissez un prix");
+      return;
+    }
+
+    const reponse = await fetch(`${URL_API}/produits/${select.value}/prix`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prix_achat: input.value })
+    })
+
+    if (!reponse.ok) {
+      const err = await reponse.json();
+      alert(err.error);
+      return;
+    }
+
+    modal.close();
+    await fetchProduct();
+  })
+}
+
 // ---------------------------------------------
 // Fonction pour reset les pop up à la fermeture
 // ---------------------------------------------
@@ -453,6 +516,7 @@ function resetAddProductForm() {
   const selectLieu = document.querySelector<HTMLSelectElement>('#select-lieu');
   const inputImg = document.querySelector<HTMLInputElement>('#img-product');
   const previewImg = document.querySelector<HTMLImageElement>('#img-preview');
+  document.querySelector<HTMLInputElement>("#txt-prix")!.value = "";
 
   if (txtProduct) {
     txtProduct.value = "";
@@ -508,4 +572,5 @@ chargerLieu();
 initAddButton();
 initStockButton();
 initLieuButton();
+initPrixButton();
 initSearch()

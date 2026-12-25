@@ -24,7 +24,16 @@ if (!colonneExiste("contenir", "pertes")){
 }
 
 //Dernier prix d'acaht connu sinon on le met a 0
-const PRIX_ACHAT = `COALESCE((SELECT cp.prix_achat FROM comporter cp JOIN commande o on o.id_commande = cp.id_commande WHERE cp.id_produit = c.id_produit ORDER BY o.date DESC LIMIT 1), 0)`;
+const dernierPrix = (idProduit: string) => `(SELECT cp.prix_achat FROM comporter cp JOIN commande o ON o.id_commande = cp.id_commande WHERE cp.id_produit = ${idProduit} ORDER BY o.date DESC, o.id_commande DESC LIMIT 1)`;
+const PRIX_ACHAT = `COALESCE(${dernierPrix("c.id_produit")}, 0)`;
+
+//Enregistre un prix : une commande + une ligne dans comporter
+const enregistrerPrix = db.transaction((idProduit: number, prix: number) => {
+    const res = db.prepare("INSERT INTO commande (nom, date) VALUES (?, ?)")
+        .run("Saisie du prix d'achat", new Date().toISOString());
+    db.prepare("INSERT INTO comporter (prix_achat, id_produit, id_commande) VALUES (?, ?, ?)")
+        .run(prix, idProduit, res.lastInsertRowid);
+})
 
 // Dossier ou les images sont stockées sur le serveur 
 const uploadDir = path.resolve("./uploads");
@@ -99,13 +108,14 @@ fastify.get("/inventory/dernier", (request, reply) => {
 })
 
 fastify.get("/stats/pertes-mensuelles", () => {
-    return db.prepare(`SELECT strftime('%y-%m', i.date) AS mois, SUM(c.pertes * ${PRIX_ACHAT}) AS euros FROM contenir c JOIN inventaire i on i.id_inventaire= c.id_inventaire GROUP BY mois ORDER BY mois`).all();
+    return db.prepare(`SELECT strftime('%Y-%m', i.date) AS mois, SUM(c.pertes * ${PRIX_ACHAT}) AS euros FROM contenir c JOIN inventaire i on i.id_inventaire= c.id_inventaire GROUP BY mois ORDER BY mois`).all();
 })
 
 fastify.post("/produits", async (request, reply) => {
     let name = "";
     let quantiteBrut = "";
     let lieuBrut = "";
+    let prixBrut = "";
     let savedFileName: string | null = null;
 
     try {
@@ -120,6 +130,9 @@ fastify.post("/produits", async (request, reply) => {
             }
             else if (part.type === "field" && part.fieldname === "id_lieu") {
                 lieuBrut = String(part.value).trim();
+            }
+            else if(part.type === "field" && part.fieldname === "prix_achat"){
+                prixBrut = String(part.value).trim();
             }
             else if (part.type === "file" && part.fieldname === "image") {
                 // On vérifie que le fichier recu à la bonne extension
@@ -186,6 +199,12 @@ fastify.post("/produits", async (request, reply) => {
         return reply.code(400).send({ error: "Lieu de stockage invalide" });
     }
 
+    const prix = prixBrut === "" ? null : Number(prixBrut);
+    if(prix !== null && (!Number.isFinite(prix) || prix < 0)){
+        nettoyerImage();
+        return reply.code(400).send({error : "Prix d'achat invalide"});
+    }
+
     // Insertion dans les ddeux table en une seul transaction, si un échoue on n'enregistre rien
     const ajouterPrduit = db.transaction(() => {
         // 1) Le produit
@@ -197,6 +216,9 @@ fastify.post("/produits", async (request, reply) => {
         db.prepare("INSERT INTO stocker (quantite, id_produit, id_lieu) VALUES (?, ?, ?)")
             .run(quantite, res.lastInsertRowid, idLieu);
 
+        if(prix !==  null){
+            enregistrerPrix(Number(res.lastInsertRowid), prix);
+        }
         return res.lastInsertRowid;
     });
 
@@ -213,9 +235,25 @@ fastify.post("/produits", async (request, reply) => {
 
 
 fastify.get("/produits", (request, reply) => {
-    const query = db.prepare("SELECT p.id_produit, p.nom, p.image, s.quantite, s.id_lieu, l.nom AS lieu FROM produits p LEFT JOIN stocker s ON s.id_produit = p.id_produit LEFT JOIN 'lieu de stockage' l ON l.id_lieu = s.id_lieu");
+    const query = db.prepare(`SELECT p.id_produit, p.nom, p.image, s.quantite, s.id_lieu, l.nom AS lieu, ${dernierPrix("p.id_produit")} AS prix_achat FROM produits p LEFT JOIN stocker s ON s.id_produit = p.id_produit LEFT JOIN 'lieu de stockage' l ON l.id_lieu = s.id_lieu`);
     reply.send(query.all());
 });
+
+fastify.put("/produits/:id/prix", (request, reply) =>{
+    const id = Number((request.params as {id: string}).id);
+    const {prix_achat} = request.body as {prix_achat?: number | string};
+    const prix = Number(prix_achat);
+
+    if (prix_achat === undefined || prix_achat === "" || !Number.isFinite(prix) || prix < 0){
+        return reply.code(400).send({error: "Prix d'achat invalide"});
+    }
+
+    if(!db.prepare("SELECT id_produit FROM produits WHERE id_produit = ?").get(id)){
+        return reply.code(404).send({error: "Produit introuvable"});
+    }
+    enregistrerPrix(id, prix);
+    return reply.send({ok : true});
+})
 
 fastify.get("/lieux", (requets, reply) => {
     const query = db.prepare('SELECT id_lieu, nom FROM "lieu de stockage"');
